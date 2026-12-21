@@ -8,7 +8,7 @@ os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
 from crew.agents import DEFAULT_MAX_RETRIES, call_llm_with_retry
-from crew.guards import scrub_report, verify_funding
+from crew.guards import UNAVAILABLE, figures, scrub_report, verify_funding
 from crew.tasks import (
     ANALYSIS_SYSTEM,
     RESEARCH_SYSTEM,
@@ -29,11 +29,11 @@ os.makedirs(OUTPUTS_DIR, exist_ok=True)
 
 _SEARCH_QUERY_SUFFIXES = (
     " funding investors business model",
-    " competitors news 2024 2025",
+    " latest funding round series raised",
     " wikipedia founded headquarters employees",
     " total funding raised to date valuation",
-    " technology stack product features platform",
-    " official website about company",
+    " top competitors and alternatives",
+    " latest news announcement " + str(datetime.now(UTC).year),
 )
 
 # Keep prompt + completion budgets conservative for Groq's shared free-tier
@@ -204,6 +204,8 @@ def _verify_research_funding(research_raw, search_text):
         funding = {"investors": []}
     for field in ("total_raised", "last_round"):
         funding[field] = verify_funding(funding.get(field, ""), search_text)
+    if not figures(funding["total_raised"]):
+        funding["total_raised"] = UNAVAILABLE
     data["funding"] = funding
     return json.dumps(data)
 

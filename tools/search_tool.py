@@ -53,6 +53,7 @@ def _format_results(results, source_tag):
             "[" + source_tag + "] " + score_label + "\n"
             "Title:   " + r.get("title", "N/A") + "\n"
             "Snippet: " + snippet + "\n"
+            "Date:    " + (r.get("date") or "N/A") + "\n"
             "Link:    " + r.get("link", "N/A") + "\n"
         )
         lines.append(line)
@@ -88,6 +89,7 @@ def _search_serper(query):
             "title": r.get("title", ""),
             "snippet": r.get("snippet", ""),
             "link": link,
+            "date": r.get("date", ""),
             "_score": _score(link)
         }
         results.append(entry)

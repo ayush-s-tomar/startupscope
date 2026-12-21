@@ -89,7 +89,8 @@ CUMULATIVE amount raised across all rounds to date (often phrased as
 just the size/name of the most recent round. These are usually different
 numbers -- do not copy last_round's amount into total_raised unless a
 source explicitly states it as the cumulative total.
-competitors[] (each: name, model, funding — up to 3),
+competitors[] (each: name, model, funding — up to 3; include every company
+the results name as a competitor or alternative),
 recent_news[] (each: headline, date, source — up to 3),
 tech_stack[], growth_metrics.
 
@@ -118,7 +119,9 @@ Return a NEW JSON object with all original fields unchanged, plus:
 strengths[] (2, specific), risks[] (2, specific), market_opportunity
 (1-2 sentences), competitive_position (1-2 sentences vs. competitors[]),
 business_model (2-3 sentences), verdict ("Promising"|"Neutral"|"Risky"),
-verdict_rationale (2-3 sentences).
+verdict_rationale (2-3 sentences that weigh a specific strength against a
+specific risk). A risk must be about the business, never about data that is
+missing from this research.
 
 Base every insight strictly on the data above. If a source field is
 "Not publicly available" or empty, reflect that honestly rather than

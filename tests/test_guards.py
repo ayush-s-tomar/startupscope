@@ -19,6 +19,13 @@ class FundingTests(unittest.TestCase):
         self.assertEqual(verify_funding("$50M", text), UNAVAILABLE)
 
 
+    def test_round_name_survives_without_an_amount(self):
+        text = "Acme closed its Series F round."
+        self.assertEqual(verify_funding("Series F", text), "Series F")
+        self.assertEqual(verify_funding("Series F ($9M)", text), "Series F")
+        self.assertEqual(verify_funding("Series B", text), UNAVAILABLE)
+
+
 class ReportTests(unittest.TestCase):
     def test_supported_figures_survive_reformatting(self):
         report = "Raised $1.2B, up 30%."

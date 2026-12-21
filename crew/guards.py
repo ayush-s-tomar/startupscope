@@ -19,6 +19,7 @@ _CURRENCY = {"$": "USD", "us$": "USD", "usd": "USD", "₹": "INR", "inr": "INR",
              "rs": "INR", "€": "EUR", "eur": "EUR", "£": "GBP", "gbp": "GBP"}
 
 _RAISE = re.compile(r"\b(raise[ds]?|raising|funding|round|series [a-k]|seed)\b", re.IGNORECASE)
+_ROUND_NAME = re.compile(r"\b(pre-seed|seed|series [a-k])\b", re.IGNORECASE)
 _NOT_EQUITY = re.compile(
     r"\b(debt|bonds?|loans?|credit (?:line|facility)|valuation|valued|revenue|"
     r"sales|profit|loss|gmv|arr)\b",
@@ -52,9 +53,14 @@ def _same(a, b):
 
 def verify_funding(value, search_text):
     """Keep a funding value only if an equity-funding clause supports it."""
+    # A round name with no usable amount is still worth keeping.
+    name = _ROUND_NAME.search(str(value))
+    fallback = UNAVAILABLE
+    if name and re.search(rf"\b{re.escape(name[0])}\b", search_text, re.IGNORECASE):
+        fallback = name[0]
     wanted = figures(value)
     if not wanted:
-        return UNAVAILABLE
+        return fallback
     key = wanted[0][1]
     for clause in re.split(r"(?<=[.!?;])\s+|\n", search_text):
         if not _RAISE.search(clause):
@@ -65,7 +71,7 @@ def verify_funding(value, search_text):
             after = re.split(r",| at | with ", clause[match.end():])[0][:25]
             if _same(key, found) and not _NOT_EQUITY.search(before + " " + after):
                 return str(value).strip()
-    return UNAVAILABLE
+    return fallback
 
 
 def scrub_report(md_report, search_text):
