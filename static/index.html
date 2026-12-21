@@ -74,6 +74,7 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
 .md-body p,.md-body li{color:var(--ink-dim);line-height:1.7}
 .md-body strong{color:var(--ink)}
 .md-table{border-collapse:collapse;width:100%;margin:1rem 0 1.5rem;font-size:.9rem}
+.table-wrap{max-width:100%;overflow-x:auto}
 .md-table th,.md-table td{border:1px solid var(--panel-border);padding:.5rem .8rem;text-align:left}
 .md-table th{background:var(--panel);color:var(--ink);font-weight:600;text-transform:uppercase;font-size:.75rem;letter-spacing:.4px}
 .md-table td{color:var(--ink-dim)}
@@ -84,8 +85,9 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
 .layout{display:flex;gap:2rem;align-items:flex-start}
 .sidebar{width:260px;flex:0 0 260px;background:var(--panel-alt);border:1px solid var(--hairline);border-radius:10px;padding:1.2rem}
 .sidebar h3{color:var(--ink);font-size:.95rem;margin:0 0 1rem}
-.history-item{background:var(--panel);border:1px solid var(--panel-border);border-radius:8px;padding:.6rem .8rem;margin-bottom:.6rem;cursor:pointer}
+.history-item{display:block;width:100%;text-align:left;font:inherit;background:var(--panel);border:1px solid var(--panel-border);border-radius:8px;padding:.6rem .8rem;margin-bottom:.6rem;cursor:pointer}
 .history-item:hover{opacity:.85}
+.history-item:focus-visible,.mode-btn:focus-visible,.primary-btn:focus-visible,.sidebar-btn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .history-company{color:var(--ink);font-size:.85rem;font-weight:600}
 .history-time{color:var(--ink-faint);font-size:.7rem;margin-top:.1rem}
 .sidebar-btn{width:100%;background:var(--panel);color:var(--ink-dim);border:1px solid var(--panel-border);border-radius:8px;font-size:.8rem;padding:.5rem;cursor:pointer;margin-bottom:.6rem}
@@ -97,6 +99,14 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
 .compare-col{flex:1;min-width:0;background:var(--panel-alt);border:1px solid var(--hairline);border-radius:10px;padding:1.2rem}
 .compare-col-title{color:var(--ink);font-size:1.1rem;font-weight:700;margin:0 0 .8rem;padding-bottom:.6rem;border-bottom:1px solid var(--hairline)}
 @media (max-width:800px){.compare-grid{flex-direction:column}}
+@media (max-width:600px){
+  .wrap{padding:1.5rem 1rem 3rem}
+  .main-title{font-size:2rem}
+  .mode-row{flex-wrap:wrap}
+  .compare-row{flex-direction:column;align-items:stretch;gap:.6rem}
+  .vs{padding:0;text-align:center}
+  .result-actions{flex-wrap:wrap}
+}
 </style>
 </head>
 <body data-theme="brief">
@@ -113,11 +123,11 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
       <div class="header">
         <div>
           <div class="main-title">StartupScope</div>
-          <div class="subtitle">AI-powered startup intelligence. Research any company in under 90 seconds.</div>
+          <div class="subtitle">AI-powered startup intelligence. Typical warm runs take around 90–150 seconds.</div>
         </div>
         <div class="theme-toggle">
-          <button id="briefBtn" class="active">Brief</button>
-          <button id="consoleBtn">Console</button>
+          <button id="briefBtn" class="active" aria-pressed="true">Brief</button>
+          <button id="consoleBtn" aria-pressed="false">Console</button>
         </div>
       </div>
 
@@ -139,8 +149,8 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
 
       <div id="mainView">
         <div class="mode-row">
-          <button class="mode-btn active" id="singleModeBtn">Single Company</button>
-          <button class="mode-btn" id="compareModeBtn">Compare Two Companies</button>
+          <button class="mode-btn active" id="singleModeBtn" aria-pressed="true">Single Company</button>
+          <button class="mode-btn" id="compareModeBtn" aria-pressed="false">Compare Two Companies</button>
         </div>
         <hr class="divider" />
 
@@ -153,17 +163,17 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
             <button class="example-btn" data-ex="Razorpay">Razorpay</button>
             <button class="example-btn" data-ex="Notion">Notion</button>
           </div>
-          <label class="field-label">Company</label>
-          <input type="text" id="companyInput" placeholder="e.g. Zepto, Razorpay, Notion, OpenAI..." />
+          <label class="field-label" for="companyInput">Company</label>
+          <input type="text" id="companyInput" maxlength="120" placeholder="e.g. Zepto, Razorpay, Notion, OpenAI..." />
           <button class="primary-btn" id="generateBtn" disabled>Generate Intelligence Report</button>
 
           <div class="progress-wrap" id="progressWrap">
-            <div class="progress-bar-track"><div class="progress-bar-fill" id="progressFill"></div></div>
-            <div class="progress-label" id="progressLabel"></div>
+            <div class="progress-bar-track" role="progressbar" aria-label="Report generation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar-fill" id="progressFill"></div></div>
+            <div class="progress-label" id="progressLabel" role="status" aria-live="polite"></div>
             <div class="progress-caption" id="progressCaption"></div>
           </div>
 
-          <div id="errorBox" class="error-box" style="display:none"></div>
+          <div id="errorBox" class="error-box" role="alert" style="display:none"></div>
 
           <div class="result" id="resultBox">
             <div class="success-banner" id="successBanner"></div>
@@ -179,17 +189,17 @@ input[type=text]:focus{outline:none;border-color:var(--ink-dim)}
         <div id="comparePanel" style="display:none">
           <div class="compare-row">
             <div>
-              <label class="field-label">Company A</label>
-              <input type="text" id="companyAInput" placeholder="e.g. Razorpay" />
+              <label class="field-label" for="companyAInput">Company A</label>
+              <input type="text" id="companyAInput" maxlength="120" placeholder="e.g. Razorpay" />
             </div>
             <div class="vs">VS</div>
             <div>
-              <label class="field-label">Company B</label>
-              <input type="text" id="companyBInput" placeholder="e.g. Paytm" />
+              <label class="field-label" for="companyBInput">Company B</label>
+              <input type="text" id="companyBInput" maxlength="120" placeholder="e.g. Paytm" />
             </div>
           </div>
           <button class="primary-btn" id="compareBtn" disabled>Compare Both Companies</button>
-          <div id="compareStatus" style="margin-top:1rem"></div>
+          <div id="compareStatus" role="status" aria-live="polite" style="margin-top:1rem"></div>
           <div class="result" id="compareResultBox">
             <div class="compare-grid">
               <div class="compare-col">
@@ -222,11 +232,11 @@ function renderMarkdown(md) {
   const closeTable = () => {
     if (tableRows && tableRows.length) {
       const [header, ...body] = tableRows;
-      html += "<table class='md-table'><thead><tr>" +
+      html += "<div class='table-wrap'><table class='md-table'><thead><tr>" +
         header.map(c => `<th>${inlineMd(c)}</th>`).join("") +
         "</tr></thead><tbody>" +
         body.map(row => "<tr>" + row.map(c => `<td>${inlineMd(c)}</td>`).join("") + "</tr>").join("") +
-        "</tbody></table>";
+        "</tbody></table></div>";
     }
     tableRows = null;
   };
@@ -279,6 +289,8 @@ function setTheme(mode){
   document.body.dataset.theme = mode;
   briefBtn.classList.toggle("active", mode === "brief");
   consoleBtn.classList.toggle("active", mode === "console");
+  briefBtn.setAttribute("aria-pressed", String(mode === "brief"));
+  consoleBtn.setAttribute("aria-pressed", String(mode === "console"));
 }
 briefBtn.onclick = () => setTheme("brief");
 consoleBtn.onclick = () => setTheme("console");
@@ -290,24 +302,22 @@ const singlePanel = document.getElementById("singlePanel");
 const comparePanel = document.getElementById("comparePanel");
 singleModeBtn.onclick = () => {
   singleModeBtn.classList.add("active"); compareModeBtn.classList.remove("active");
+  singleModeBtn.setAttribute("aria-pressed", "true"); compareModeBtn.setAttribute("aria-pressed", "false");
   singlePanel.style.display = "block"; comparePanel.style.display = "none";
 };
 compareModeBtn.onclick = () => {
   compareModeBtn.classList.add("active"); singleModeBtn.classList.remove("active");
+  compareModeBtn.setAttribute("aria-pressed", "true"); singleModeBtn.setAttribute("aria-pressed", "false");
   comparePanel.style.display = "block"; singlePanel.style.display = "none";
 };
 
 // ── Examples ──
 const companyInput = document.getElementById("companyInput");
 const generateBtn = document.getElementById("generateBtn");
-document.querySelectorAll(".example-btn").forEach(btn => {
-  btn.onclick = () => { companyInput.value = btn.dataset.ex; generateBtn.disabled = false; };
-});
-companyInput.addEventListener("input", () => { generateBtn.disabled = !companyInput.value.trim(); });
-
-// ── Single-company run with polling ──
+// ── Single-company run with guarded polling ──
 const progressWrap = document.getElementById("progressWrap");
 const progressFill = document.getElementById("progressFill");
+const progressTrack = progressWrap.querySelector("[role=progressbar]");
 const progressLabel = document.getElementById("progressLabel");
 const progressCaption = document.getElementById("progressCaption");
 const errorBox = document.getElementById("errorBox");
@@ -316,40 +326,64 @@ const resultContent = document.getElementById("resultContent");
 const successBanner = document.getElementById("successBanner");
 const dlMd = document.getElementById("dlMd");
 const dlPdf = document.getElementById("dlPdf");
+const MAX_CLIENT_WAIT_MS = 270000;
+let singleBusy = false;
 
-async function runReport(company, onDone) {
+async function responseJson(response) {
+  let data = {};
+  try { data = await response.json(); } catch (_) { /* handled below */ }
+  if (!response.ok) throw new Error(data.detail || `Request failed (HTTP ${response.status})`);
+  return data;
+}
+
+async function startJob(company) {
+  const response = await fetch("/api/run", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({company})
+  });
+  const data = await responseJson(response);
+  if (!data.job_id) throw new Error("The server did not return a report job ID.");
+  return data.job_id;
+}
+
+const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+async function waitForJob(jobId, onUpdate = () => {}) {
+  const deadline = Date.now() + MAX_CLIENT_WAIT_MS;
+  while (Date.now() < deadline) {
+    await delay(900);
+    const response = await fetch(`/api/status/${encodeURIComponent(jobId)}`, {cache: "no-store"});
+    const data = await responseJson(response);
+    onUpdate(data);
+    if (data.status === "done") return data;
+    if (data.status === "error") throw new Error(data.error || "Report generation failed.");
+    if (data.status !== "running") throw new Error("The server returned an invalid job status.");
+  }
+  throw new Error("This report is taking longer than expected. Check the history before starting another run.");
+}
+
+async function runReport(company) {
   errorBox.style.display = "none";
   resultBox.style.display = "none";
   progressWrap.style.display = "block";
   progressFill.style.width = "0%";
-
-  const startRes = await fetch("/api/run", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({company})
-  });
-  if (!startRes.ok) { showError((await startRes.json()).detail || "Failed to start job"); return; }
-  const {job_id} = await startRes.json();
-
-  return new Promise((resolve) => {
-    const poll = setInterval(async () => {
-      const r = await fetch(`/api/status/${job_id}`);
-      const data = await r.json();
-      progressFill.style.width = `${Math.round(data.progress * 100)}%`;
+  progressTrack.setAttribute("aria-valuenow", "0");
+  progressLabel.textContent = "Starting report...";
+  try {
+    const jobId = await startJob(company);
+    const outcome = await waitForJob(jobId, data => {
+      const progress = Math.round((data.progress || 0) * 100);
+      progressFill.style.width = `${progress}%`;
+      progressTrack.setAttribute("aria-valuenow", String(progress));
       progressLabel.textContent = data.stage_label || "Working...";
-      progressCaption.textContent = `${data.elapsed}s elapsed...`;
-
-      if (data.status === "done") {
-        clearInterval(poll);
-        progressWrap.style.display = "none";
-        resolve({job_id, result: data.result, elapsed: data.elapsed, company: data.company});
-      } else if (data.status === "error") {
-        clearInterval(poll);
-        progressWrap.style.display = "none";
-        showError(data.error);
-        resolve(null);
-      }
-    }, 800);
-  });
+      progressCaption.textContent = `${data.elapsed || 0}s elapsed...`;
+    });
+    return {job_id: jobId, result: outcome.result, elapsed: outcome.elapsed, company: outcome.company};
+  } catch (error) {
+    showError(error.message || "Unable to contact the report service.");
+    return null;
+  } finally {
+    progressWrap.style.display = "none";
+  }
 }
 
 function showError(msg){
@@ -357,22 +391,34 @@ function showError(msg){
   errorBox.textContent = "Something went wrong: " + msg;
 }
 
+function syncGenerateButton() {
+  generateBtn.disabled = singleBusy || !companyInput.value.trim();
+}
+companyInput.addEventListener("input", syncGenerateButton);
+document.querySelectorAll(".example-btn").forEach(btn => {
+  btn.onclick = () => { if (!singleBusy) { companyInput.value = btn.dataset.ex; syncGenerateButton(); } };
+});
+
 generateBtn.onclick = async () => {
   const company = companyInput.value.trim();
-  if (!company) return;
-  generateBtn.disabled = true;
-  const outcome = await runReport(company);
-  generateBtn.disabled = false;
-  if (!outcome) return;
-
-  successBanner.textContent = `✅ Report complete · generated in ${outcome.elapsed}s`;
-  resultContent.innerHTML = renderMarkdown(outcome.result);
-  resultBox.style.display = "block";
-  dlMd.href = `/api/download/${outcome.job_id}.md`;
-  dlMd.download = `${company.toLowerCase().replace(/ /g,"_")}_report.md`;
-  dlPdf.href = `/api/download/${outcome.job_id}.pdf`;
-  dlPdf.download = `${company.toLowerCase().replace(/ /g,"_")}_report.pdf`;
-  loadHistory();
+  if (!company || singleBusy) return;
+  singleBusy = true;
+  syncGenerateButton();
+  try {
+    const outcome = await runReport(company);
+    if (!outcome) return;
+    successBanner.textContent = `Report complete · generated in ${outcome.elapsed}s`;
+    resultContent.innerHTML = renderMarkdown(outcome.result || "");
+    resultBox.style.display = "block";
+    dlMd.href = `/api/download/${encodeURIComponent(outcome.job_id)}.md`;
+    dlMd.download = `${company.toLowerCase().replace(/[^a-z0-9]+/g,"_")}_report.md`;
+    dlPdf.href = `/api/download/${encodeURIComponent(outcome.job_id)}.pdf`;
+    dlPdf.download = `${company.toLowerCase().replace(/[^a-z0-9]+/g,"_")}_report.pdf`;
+    loadHistory();
+  } finally {
+    singleBusy = false;
+    syncGenerateButton();
+  }
 };
 
 // ── Compare mode ──
@@ -385,52 +431,63 @@ const compareContentA = document.getElementById("compareContentA");
 const compareContentB = document.getElementById("compareContentB");
 const compareColATitle = document.getElementById("compareColATitle");
 const compareColBTitle = document.getElementById("compareColBTitle");
+let compareBusy = false;
 
 function checkCompareReady(){
-  compareBtn.disabled = !(companyAInput.value.trim() && companyBInput.value.trim());
+  compareBtn.disabled = compareBusy || !(companyAInput.value.trim() && companyBInput.value.trim());
 }
 companyAInput.addEventListener("input", checkCompareReady);
 companyBInput.addEventListener("input", checkCompareReady);
 
+async function runReportSilent(company, onUpdate){
+  try {
+    const jobId = await startJob(company);
+    const outcome = await waitForJob(jobId, onUpdate);
+    return {...outcome, job_id: jobId};
+  } catch (error) {
+    return {error: error.message || "Report generation failed."};
+  }
+}
+
 compareBtn.onclick = async () => {
   const a = companyAInput.value.trim(), b = companyBInput.value.trim();
-  compareBtn.disabled = true;
+  if (compareBusy || !a || !b) return;
+  compareBusy = true;
+  checkCompareReady();
   compareResultBox.style.display = "none";
-  compareStatus.innerHTML = `<p>Researching ${esc(a)}...</p>`;
-
-  const resA = await runReportSilent(a);
-  if (!resA) { compareStatus.innerHTML += `<p style="color:#e07a7a">${esc(a)} failed.</p>`; compareBtn.disabled = false; return; }
-  compareStatus.innerHTML += `<p>✅ ${esc(a)} done</p><p>Researching ${esc(b)}...</p>`;
-
-  const resB = await runReportSilent(b);
-  if (!resB) { compareStatus.innerHTML += `<p style="color:#e07a7a">${esc(b)} failed.</p>`; compareBtn.disabled = false; return; }
-  compareStatus.innerHTML += `<p>✅ ${esc(b)} done</p>`;
-
-  compareColATitle.textContent = a;
-  compareColBTitle.textContent = b;
-  compareContentA.innerHTML = renderMarkdown(resA.result);
-  compareContentB.innerHTML = renderMarkdown(resB.result);
-  compareResultBox.style.display = "block";
-  compareBtn.disabled = false;
-  loadHistory();
+  compareContentB.innerHTML = "";
+  compareStatus.textContent = `Starting research for ${a}...`;
+  try {
+    const resA = await runReportSilent(a, data => {
+      compareStatus.textContent = `${a}: ${data.stage_label || "Working..."} (${data.elapsed || 0}s)`;
+    });
+    if (resA.error) {
+      compareStatus.textContent = `${a} failed: ${resA.error}`;
+      return;
+    }
+    compareStatus.textContent = `${a} complete. Starting ${b}...`;
+    const resB = await runReportSilent(b, data => {
+      compareStatus.textContent = `${b}: ${data.stage_label || "Working..."} (${data.elapsed || 0}s)`;
+    });
+    compareColATitle.textContent = a;
+    compareContentA.innerHTML = renderMarkdown(resA.result || "");
+    if (resB.error) {
+      compareStatus.textContent = `${b} failed: ${resB.error}; showing the completed report for ${a}.`;
+      compareColBTitle.textContent = b;
+      compareContentB.textContent = "This report did not complete. You can retry the comparison.";
+      compareResultBox.style.display = "block";
+      return;
+    }
+    compareColBTitle.textContent = b;
+    compareContentB.innerHTML = renderMarkdown(resB.result || "");
+    compareStatus.textContent = "Both reports are ready.";
+    compareResultBox.style.display = "block";
+    loadHistory();
+  } finally {
+    compareBusy = false;
+    checkCompareReady();
+  }
 };
-
-async function runReportSilent(company){
-  const startRes = await fetch("/api/run", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({company})
-  });
-  if (!startRes.ok) return null;
-  const {job_id} = await startRes.json();
-  return new Promise((resolve) => {
-    const poll = setInterval(async () => {
-      const r = await fetch(`/api/status/${job_id}`);
-      const data = await r.json();
-      if (data.status === "done") { clearInterval(poll); resolve({job_id, result: data.result}); }
-      else if (data.status === "error") { clearInterval(poll); resolve(null); }
-    }, 800);
-  });
-}
 
 // ── History sidebar ──
 const historyList = document.getElementById("historyList");
@@ -441,44 +498,69 @@ const mainView = document.getElementById("mainView");
 const historyViewTime = document.getElementById("historyViewTime");
 const historyViewContent = document.getElementById("historyViewContent");
 const historyDownload = document.getElementById("historyDownload");
+let historyDownloadUrl = null;
 
 async function loadHistory(){
-  const res = await fetch("/api/history");
-  const items = await res.json();
-  if (!items.length){
-    historyList.innerHTML = `<p style="font-size:.8rem;color:var(--ink-faint)">No reports generated yet.</p>`;
-    newSearchBtn.style.display = "none";
-    clearHistoryBtn.style.display = "none";
-    return;
+  try {
+    const response = await fetch("/api/history", {cache: "no-store"});
+    const items = await responseJson(response);
+    if (!Array.isArray(items)) throw new Error("Invalid history response.");
+    historyList.replaceChildren();
+    if (!items.length){
+      const empty = document.createElement("p");
+      empty.textContent = "No reports generated yet.";
+      historyList.appendChild(empty);
+      newSearchBtn.style.display = "none";
+      clearHistoryBtn.style.display = "none";
+      return;
+    }
+    newSearchBtn.style.display = "block";
+    clearHistoryBtn.style.display = "block";
+    for (const entry of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "history-item";
+      button.dataset.id = String(entry.id || "");
+      const company = document.createElement("span");
+      company.className = "history-company";
+      company.textContent = entry.label || entry.company || "Saved report";
+      const time = document.createElement("span");
+      time.className = "history-time";
+      time.textContent = `${entry.mode === "compare" ? "Compare" : "Single"} · ${entry.display_time || ""}`;
+      button.append(company, time);
+      button.addEventListener("click", () => viewHistoryEntry(button.dataset.id, items));
+      historyList.appendChild(button);
+    }
+  } catch (error) {
+    historyList.textContent = `Unable to load report history: ${error.message}`;
   }
-  newSearchBtn.style.display = "block";
-  clearHistoryBtn.style.display = "block";
-  historyList.innerHTML = items.map(e => `
-    <div class="history-item" data-id="${e.id}">
-      <div class="history-company">${esc(e.label)}</div>
-      <div class="history-time">${e.mode === "compare" ? "⚡ Compare" : "🔍 Single"} · ${esc(e.display_time)}</div>
-    </div>`).join("");
-  document.querySelectorAll(".history-item").forEach(el => {
-    el.onclick = () => viewHistoryEntry(el.dataset.id, items);
-  });
 }
 
 function viewHistoryEntry(id, items){
-  const entry = items.find(e => e.id === id);
+  const entry = items.find(e => String(e.id) === id);
   if (!entry) return;
   mainView.style.display = "none";
   historyView.style.display = "block";
-  historyViewTime.textContent = "Viewing saved report · " + entry.display_time;
-  historyViewContent.innerHTML = renderMarkdown(entry.content);
-  const blob = new Blob([entry.content], {type: "text/markdown"});
-  historyDownload.href = URL.createObjectURL(blob);
-  historyDownload.download = `${entry.company.toLowerCase().replace(/ /g,"_")}_report.md`;
+  historyViewTime.textContent = "Viewing saved report · " + (entry.display_time || "");
+  historyViewContent.innerHTML = renderMarkdown(entry.content || "");
+  if (historyDownloadUrl) URL.revokeObjectURL(historyDownloadUrl);
+  historyDownloadUrl = URL.createObjectURL(new Blob([entry.content || ""], {type: "text/markdown"}));
+  historyDownload.href = historyDownloadUrl;
+  historyDownload.download = `${String(entry.company || "company").toLowerCase().replace(/[^a-z0-9]+/g,"_")}_report.md`;
 }
 
 newSearchBtn.onclick = () => { historyView.style.display = "none"; mainView.style.display = "block"; };
 clearHistoryBtn.onclick = async () => {
-  await fetch("/api/history", {method: "DELETE"});
-  loadHistory();
+  clearHistoryBtn.disabled = true;
+  try {
+    const response = await fetch("/api/history", {method: "DELETE"});
+    await responseJson(response);
+    await loadHistory();
+  } catch (error) {
+    historyList.textContent = `Unable to clear history: ${error.message}`;
+  } finally {
+    clearHistoryBtn.disabled = false;
+  }
 };
 
 loadHistory();

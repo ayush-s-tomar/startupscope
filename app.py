@@ -2,15 +2,15 @@ import re
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from history import add_entry, clear_history, load_history
 from crew.crew import run_crew
+from history import add_entry, clear_history, load_history
 
 app = FastAPI(title="StartupScope API")
 
@@ -31,6 +31,25 @@ _STAGE_LABELS = {
 _STAGE_ORDER = list(_STAGE_LABELS.keys())
 
 MAX_RUN_SECONDS = 240
+MAX_ACTIVE_RUNS = 2
+MAX_RETAINED_JOBS = 200
+JOB_RETENTION_SECONDS = 60 * 60
+_JOB_SLOTS = threading.BoundedSemaphore(MAX_ACTIVE_RUNS)
+
+
+def _prune_jobs_locked(now: float):
+    """Drop old terminal jobs and cap retained in-memory results."""
+    terminal = [
+        job_id for job_id, job in _JOBS.items()
+        if job.get("status") != "running"
+        and now - job.get("started_monotonic", now) > JOB_RETENTION_SECONDS
+    ]
+    for job_id in terminal:
+        _JOBS.pop(job_id, None)
+
+    terminal_ids = [job_id for job_id, job in _JOBS.items() if job.get("status") != "running"]
+    for job_id in terminal_ids[:-MAX_RETAINED_JOBS]:
+        _JOBS.pop(job_id, None)
 
 
 def _pdf_safe(text: str) -> str:
@@ -91,11 +110,21 @@ def markdown_to_pdf_bytes(md_text: str, title: str = "Report") -> bytes | None:
     return bytes(pdf.output())
 
 
+def _download_filename(company_name: str, extension: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "_", company_name.lower()).strip("_")
+    return (slug[:80] or "company") + "_report" + extension
+
+
 # ── Background job runner ───────────────────────────────────────────────
 
 def _set_job(job_id, **kwargs):
     with _JOBS_LOCK:
-        _JOBS[job_id].update(kwargs)
+        job = _JOBS.get(job_id)
+        if not job:
+            return
+        if job.get("status") in {"done", "error"}:
+            return
+        job.update(kwargs)
 
 
 def _run_job(job_id: str, company_name: str):
@@ -111,19 +140,25 @@ def _run_job(job_id: str, company_name: str):
 
     try:
         result, _paths = run_crew(company_name, progress_cb=_on_stage)
+        with _JOBS_LOCK:
+            job = _JOBS.get(job_id)
+            if not job or job.get("status") != "running":
+                return
         add_entry(company_name, result, mode="single")
         _set_job(job_id, status="done", result=result, elapsed=round(time.time() - start))
     except Exception as e:  # noqa: BLE001 -- background thread boundary
         _set_job(job_id, status="error", error=str(e), elapsed=round(time.time() - start))
+    finally:
+        _JOB_SLOTS.release()
 
 
 class RunRequest(BaseModel):
-    company: str
+    company: str = Field(min_length=1, max_length=120)
 
 
 class CompareRequest(BaseModel):
-    company_a: str
-    company_b: str
+    company_a: str = Field(min_length=1, max_length=120)
+    company_b: str = Field(min_length=1, max_length=120)
 
 
 @app.post("/api/run")
@@ -134,6 +169,9 @@ def start_run(req: RunRequest):
 
     job_id = uuid.uuid4().hex
     with _JOBS_LOCK:
+        _prune_jobs_locked(time.monotonic())
+        if not _JOB_SLOTS.acquire(blocking=False):
+            raise HTTPException(429, "The report queue is busy. Please try again shortly.")
         _JOBS[job_id] = {
             "status": "running",
             "company": company_name,
@@ -142,11 +180,18 @@ def start_run(req: RunRequest):
             "elapsed": 0,
             "result": None,
             "error": None,
-            "started_at": datetime.now(timezone.utc).isoformat(),
+            "started_at": datetime.now(UTC).isoformat(),
+            "started_monotonic": time.monotonic(),
         }
 
     thread = threading.Thread(target=_run_job, args=(job_id, company_name), daemon=True)
-    thread.start()
+    try:
+        thread.start()
+    except RuntimeError as e:
+        with _JOBS_LOCK:
+            _JOBS.pop(job_id, None)
+            _JOB_SLOTS.release()
+        raise HTTPException(503, "Unable to start a report job.") from e
     return {"job_id": job_id}
 
 
@@ -154,23 +199,25 @@ def start_run(req: RunRequest):
 def get_status(job_id: str):
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
-    if not job:
-        raise HTTPException(404, "Job not found")
+        if not job:
+            raise HTTPException(404, "Job not found")
 
-    elapsed = job.get("elapsed", 0)
-    progress_pct = min(elapsed / MAX_RUN_SECONDS, 0.99) if job["status"] == "running" else (1.0 if job["status"] == "done" else 0.0)
+        elapsed = max(0, round(time.monotonic() - job["started_monotonic"]))
+        if elapsed >= MAX_RUN_SECONDS and job["status"] == "running":
+            job.update(
+                status="error",
+                error=(
+                    f"Report generation timed out after {MAX_RUN_SECONDS}s. "
+                    "Please try again."
+                ),
+                elapsed=elapsed,
+            )
 
-    if elapsed >= MAX_RUN_SECONDS and job["status"] == "running":
-        _set_job(job_id, status="error", error=(
-            f"Report generation timed out after {MAX_RUN_SECONDS}s. This usually "
-            "means a network stall talking to Groq or the search provider. "
-            "Please try again."
-        ))
-        with _JOBS_LOCK:
-            job = _JOBS.get(job_id)
+        status = job["status"]
+        progress_pct = min(elapsed / MAX_RUN_SECONDS, 0.99) if status == "running" else (1.0 if status == "done" else 0.0)
 
     return {
-        "status": job["status"],
+        "status": status,
         "stage": job.get("stage"),
         "stage_label": job.get("stage_label"),
         "elapsed": elapsed,
@@ -206,7 +253,7 @@ def download_md(job_id: str):
         job = _JOBS.get(job_id)
     if not job or job.get("status") != "done":
         raise HTTPException(404, "Report not ready")
-    filename = job["company"].lower().replace(" ", "_") + "_report.md"
+    filename = _download_filename(job["company"], ".md")
     return PlainTextResponse(
         job["result"],
         media_type="text/markdown",
@@ -225,7 +272,7 @@ def download_pdf(job_id: str):
     if not pdf_bytes:
         raise HTTPException(500, "PDF generation unavailable (fpdf2 not installed)")
 
-    filename = job["company"].lower().replace(" ", "_") + "_report.pdf"
+    filename = _download_filename(job["company"], ".pdf")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

@@ -6,12 +6,12 @@ services:
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
 
     # ── Health check ─────────────────────────────────────────────────────────
-    # Render pings / every 30s. If it fails, the service restarts automatically.
-    # Keeps the free-tier instance alive and catches silent crashes.
+    # Render uses this route to check service health; it does not prevent
+    # free-tier instances from spinning down after inactivity.
     healthCheckPath: /
 
     # ── Auto-deploy ──────────────────────────────────────────────────────────
-    # Every push to main triggers a fresh deploy on Render.
+    # Pushes to the branch connected to this Render service trigger deployment.
     autoDeploy: true
 
     envVars:

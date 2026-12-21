@@ -2,11 +2,12 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
+from crew.agents import DEFAULT_MAX_RETRIES, call_llm_with_retry
 from crew.tasks import (
     ANALYSIS_SYSTEM,
     RESEARCH_SYSTEM,
@@ -16,8 +17,6 @@ from crew.tasks import (
     build_writing_prompt,
 )
 
-from crew.agents import DEFAULT_MAX_RETRIES, call_llm_with_retry
-
 try:
     from tools.search_tool import search_the_internet
 except ImportError:
@@ -26,6 +25,15 @@ except ImportError:
 
 OUTPUTS_DIR = os.path.join(os.path.dirname(__file__), "..", "outputs")
 os.makedirs(OUTPUTS_DIR, exist_ok=True)
+
+_SEARCH_QUERY_SUFFIXES = (
+    " funding investors business model",
+    " competitors news 2024 2025",
+    " wikipedia founded headquarters employees",
+    " total funding raised to date valuation",
+    " technology stack product features platform",
+    " official website about company",
+)
 
 
 def _call_search_tool(query):
@@ -53,14 +61,7 @@ def _call_search_tool(query):
 
 
 def _run_searches(company_name):
-    queries = [
-        company_name + " funding investors business model",
-        company_name + " competitors news 2024 2025",
-        company_name + " wikipedia founded headquarters employees",
-        company_name + " total funding raised to date valuation",
-        company_name + " technology stack product features platform",
-        company_name + " official website about company",
-    ]
+    queries = [company_name + suffix for suffix in _SEARCH_QUERY_SUFFIXES]
     results = []
     for q in queries:
         results.append("Query: " + q + "\n" + _call_search_tool(q))
@@ -83,7 +84,7 @@ def _extract_json(text):
 def _empty_schema(company_name):
     return {
         "company": company_name,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "overview": "",
         "quick_facts": {
             "founded": "", "hq": "", "team_size": "",
@@ -144,7 +145,7 @@ def _schema_from_analysis_json(analysis_raw, company_name):
 
 
 def _timestamp():
-    return datetime.now().strftime("%Y%m%d_%H%M%S")  # noqa: DTZ005
+    return datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 
 
 def _safe_name(company_name):
@@ -276,14 +277,19 @@ def _extract_competitor_funding(result_text, name):
     name_lower = name.lower()
     sentences = re.split(r"(?<=[.!?])\s+", result_text)
     candidates = []
+    amount = r"(?:US\$\s*|USD\s*)?\$?\s*\d+(?:\.\d+)?\s*(?:billion|bn|b\b|million|mn|m\b)"
+    funding_patterns = (
+        re.compile(r"\b(?:has\s+)?raised\s+(?:a\s+total\s+of\s+)?(" + amount + r")", re.IGNORECASE),
+        re.compile(r"\btotal\s+funding(?:\s+raised)?\s*(?:of\s*)?(" + amount + r")", re.IGNORECASE),
+    )
     for sentence in sentences:
         if name_lower not in sentence.lower():
             continue
-        if not _FUNDING_KEYWORDS.search(sentence):
-            continue
-        for v in _parse_money(sentence):
-            if v <= _PLAUSIBLE_FUNDING_CAP:
-                candidates.append(v)
+        for pattern in funding_patterns:
+            for match in pattern.finditer(sentence):
+                for value in _parse_money(match.group(1)):
+                    if 0 < value <= _PLAUSIBLE_FUNDING_CAP:
+                        candidates.append(value)
 
     if not candidates:
         return None
@@ -542,14 +548,16 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
         if progress_cb:
             try:
                 progress_cb(stage)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                print("[crew] progress callback failed: " + str(exc))
 
     _tick("searching")
     print("[crew] Searching (plain Python, no tokens spent here)...")
     search_text = _run_searches(company_name)
 
-    failure_reason = _check_search_health(search_text, queries_run=5)
+    failure_reason = _check_search_health(
+        search_text, queries_run=len(_SEARCH_QUERY_SUFFIXES)
+    )
     if failure_reason:
         print("[crew] ABORTING before LLM calls -- all searches failed: " + failure_reason)
         md_report, schema = _build_search_failure_report(company_name, failure_reason)
