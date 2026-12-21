@@ -95,25 +95,29 @@ https://github.com/user-attachments/assets/bb52f74e-5154-4d1f-8fa2-8cdf1db6ce4f
 <details>
 <summary>Click to expand — excerpt from a real generated report (Razorpay)</summary>
 
-```markdown
+```
 # Razorpay — Intelligence Report
 
-## Funding
-Total raised: $741M | Latest round: Series F ($375M, 2021)
-Valuation: $7.5B | Key investors: GIC, Sequoia, Tiger Global
+## Quick Facts
+| Field        | Value                        |
+|--------------|------------------------------|
+| Founded      | 2014                         |
+| HQ           | Bangalore, India             |
+| Total raised | $742M                        |
+| Last round   | Series F (Dec 2021) – $375M  |
 
 ## Business Model
-B2B payment gateway + neobanking suite for Indian SMEs and
-enterprises, monetizing via transaction fees and SaaS add-ons
-(RazorpayX, Capital).
+Transaction fees on card and UPI payments, subscription fees for
+advanced features, and fees on payouts and banking services.
 
 ## Strengths
-- Deep integration with Indian banking rails (UPI, NEFT, RTGS)
-- Diversified beyond payments into lending and banking
+- Product suite covering payments, subscriptions, payouts and business banking
 
 ## Risks
-- Margin pressure from UPI's zero-MDR regulation
-- Intensifying competition from Cashfree, PayU, Stripe India
+- Intense competition from Cashfree, PayU and Paytm
+
+## Verdict
+Promising
 ```
 
 *Full reports also include competitors, recent news, and a structured verdict — see the [live demo](https://startupscope-q76d.onrender.com/) for a complete example.*
@@ -184,7 +188,8 @@ startupscope/
 │   └── workflows/
 │       └── ci.yml           # Lint + smoke-test on every push/PR
 ├── tests/
-│   └── test_core.py         # Fast regression tests for search, funding, history, and filenames
+│   ├── test_core.py         # Fast regression tests for search, funding, history, and filenames
+│   └── test_guards.py       # Funding and numeric evidence check tests
 └── outputs/                 # Generated .md and .json reports saved here
 ```
 

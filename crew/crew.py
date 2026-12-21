@@ -360,16 +360,21 @@ def _scrub_unsupported_infra_claims(md_report, search_text):
     return cleaned
 
 
-_COMPETITOR_MODEL_UNAVAILABLE_PATTERN = re.compile(
-    r",?\s*Model:\s*Data unavailable\s*,?", re.IGNORECASE
+_PLACEHOLDER_PATTERNS = tuple(
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r",?[ \t]*\bmodel:?[ \t]+Data unavailable\b",
+        r"[ \t]*\([ \t]*Data unavailable[ \t]*\)",
+        r"[ \t]*[–—-][ \t]*Data unavailable(?=[ \t]*(?:\(|$))",
+    )
 )
 
 
 def _scrub_competitor_model_placeholder(md_report):
-    cleaned = _COMPETITOR_MODEL_UNAVAILABLE_PATTERN.sub("", md_report)
-    cleaned = re.sub(r"\s+([.,])", r"\1", cleaned)
-    cleaned = re.sub(r",\s*$", "", cleaned, flags=re.MULTILINE)
-    return cleaned
+    """Drop empty inline details. Table cells and whole sections are left alone."""
+    for pattern in _PLACEHOLDER_PATTERNS:
+        md_report = "\n".join(pattern.sub("", line) for line in md_report.split("\n"))
+    return md_report.replace("(, ", "(")
 
 
 _SEARCH_FAILURE_MARKERS = (

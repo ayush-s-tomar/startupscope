@@ -1,5 +1,6 @@
 import unittest
 
+from crew.crew import _scrub_competitor_model_placeholder
 from crew.guards import UNAVAILABLE, scrub_report, verify_funding
 
 
@@ -34,6 +35,17 @@ class ReportTests(unittest.TestCase):
     def test_unsupported_and_glued_figures_are_removed(self):
         cleaned = scrub_report("Revenue $7.5$1B and 45% margin.", "No numbers here.")
         self.assertEqual(cleaned, f"Revenue {UNAVAILABLE} and {UNAVAILABLE} margin.")
+
+    def test_empty_inline_details_are_removed(self):
+        report = (
+            "PayU (funding $5M, model Data unavailable)\n"
+            "- Headline – Data unavailable (Data unavailable)\n"
+            "| Team size | Data unavailable |"
+        )
+        self.assertEqual(
+            _scrub_competitor_model_placeholder(report),
+            "PayU (funding $5M)\n- Headline\n| Team size | Data unavailable |",
+        )
 
 
 if __name__ == "__main__":
