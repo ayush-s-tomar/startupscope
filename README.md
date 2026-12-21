@@ -173,7 +173,8 @@ startupscope/
 ├── crew/
 │   ├── agents.py          # LLM call wrapper — retry/backoff, primary/fallback model, empty-completion guard
 │   ├── tasks.py            # Prompt builders for research/analysis/writer stages
-│   └── crew.py              # Pipeline orchestration, fact-checking guards, progress callback
+│   ├── crew.py             # Pipeline orchestration and progress callback
+│   └── guards.py           # Funding and numeric evidence checks
 ├── tools/
 │   └── search_tool.py      # Serper + DuckDuckGo fallback, credibility scoring
 ├── static/
