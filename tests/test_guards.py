@@ -1,0 +1,33 @@
+import unittest
+
+from crew.guards import UNAVAILABLE, scrub_report, verify_funding
+
+
+class FundingTests(unittest.TestCase):
+    def test_equity_round_is_kept(self):
+        text = "Acme raised $20 million at a $400 million valuation."
+        self.assertEqual(verify_funding("$20M", text), "$20M")
+        self.assertEqual(verify_funding("$400M", text), UNAVAILABLE)
+
+    def test_debt_is_not_equity_funding(self):
+        text = "Acme raised $50 million in debt."
+        self.assertEqual(verify_funding("$50M", text), UNAVAILABLE)
+
+    def test_currency_is_not_converted(self):
+        text = "Acme raised €50 million in a Series B round."
+        self.assertEqual(verify_funding("€50M", text), "€50M")
+        self.assertEqual(verify_funding("$50M", text), UNAVAILABLE)
+
+
+class ReportTests(unittest.TestCase):
+    def test_supported_figures_survive_reformatting(self):
+        report = "Raised $1.2B, up 30%."
+        self.assertEqual(scrub_report(report, "$1,200 million raised; 30% growth"), report)
+
+    def test_unsupported_and_glued_figures_are_removed(self):
+        cleaned = scrub_report("Revenue $7.5$1B and 45% margin.", "No numbers here.")
+        self.assertEqual(cleaned, f"Revenue {UNAVAILABLE} and {UNAVAILABLE} margin.")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,12 +8,6 @@ load_dotenv()
 
 
 def get_secret(key):
-    try:
-        import streamlit as st
-        if key in st.secrets:
-            return st.secrets[key]
-    except Exception:  # noqa: BLE001, S110 -- streamlit may be absent or secrets unset; both are expected
-        pass
     return os.getenv(key, "")
 
 

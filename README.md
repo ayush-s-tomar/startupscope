@@ -85,7 +85,7 @@ https://github.com/user-attachments/assets/bb52f74e-5154-4d1f-8fa2-8cdf1db6ce4f
 - **Dual-Format Export** — Download single-company reports as `.md` or a formatted `.pdf` (generated server-side with fpdf2)
 - **CLI Batch Mode** — Research multiple companies in one run via a CSV file, with built-in delay to respect API rate limits
 - **Resilient Retries** — Conservative per-stage output budgets and provider-aware backoff handle Groq token-per-minute limits; exhausted rate-limit errors are sanitized, and the fallback model is used for daily quota exhaustion
-- **Fact-Guarded Output** — Funding claims receive conservative text checks; this reduces unsupported figures but does not replace source-level verification
+- **Fact-Guarded Output** — Money and percentage figures are checked in code against the retrieved search text, and debt or valuation amounts are rejected as funding; this reduces errors but does not replace source-level verification
 - **Dual-Theme UI** — Toggleable dark ("Brief") and light ("Console") themes, driven by CSS custom properties
 
 ---

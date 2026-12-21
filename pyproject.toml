@@ -2,4 +2,4 @@
 target-version = "py311"
 
 [tool.ruff.lint.isort]
-known-first-party = ["crew", "tools", "app", "main", "history", "theme"]
+known-first-party = ["crew", "tools", "app", "main", "history"]

@@ -8,6 +8,7 @@ os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("OTEL_SDK_DISABLED", "true")
 
 from crew.agents import DEFAULT_MAX_RETRIES, call_llm_with_retry
+from crew.guards import scrub_report, verify_funding
 from crew.tasks import (
     ANALYSIS_SYSTEM,
     RESEARCH_SYSTEM,
@@ -136,8 +137,8 @@ def _schema_from_analysis_json(analysis_raw, company_name):
         "founded": data.get("founded", ""),
         "hq": data.get("hq", ""),
         "team_size": data.get("team_size", ""),
-        "total_raised": _sanitize_money_field(funding.get("total_raised", "")),
-        "last_round": _sanitize_money_field(funding.get("last_round", "")),
+        "total_raised": funding.get("total_raised", ""),
+        "last_round": funding.get("last_round", ""),
     }
     schema["what_they_do"] = data.get("product_summary", "")
     schema["business_model"] = data.get("business_model", "")
@@ -174,6 +175,7 @@ def _save_outputs(company_name, md_report, schema):
 
 def _parse_money(text):
     text = str(text) if text is not None else ""
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text)
     values = []
     for match in re.finditer(r"\$?\s*(\d+(?:\.\d+)?)\s*(billion|bn|b\b|million|mn|m\b)?", text, re.IGNORECASE):
         num_str, unit = match.group(1), (match.group(2) or "").lower()
@@ -191,87 +193,29 @@ def _parse_money(text):
     return values
 
 
-_MONEY_PATTERN = re.compile(
-    r"\$?\s*\d+(?:\.\d+)?\s*(?:billion|bn|b\b|million|mn|m\b)",
-    re.IGNORECASE,
-)
-
-
-def _sanitize_money_field(value):
-    if value is None or value == "":
-        return value
-    if not isinstance(value, str):
-        value = str(value)
-
-    value = value.strip()
-
-    money_match = _MONEY_PATTERN.search(value)
-    if not money_match:
-        print("[crew] total_raised/last_round field had no recognizable money value in: '" + value + "' -- overwriting to 'Not publicly available'")
-        return "Not publicly available"
-
-    prefix_window = value[max(0, money_match.start() - 20):money_match.start()]
-    round_match = re.search(r"(Series\s+[A-Z]|Seed|Pre-Seed)\s*[-:]?\s*$", prefix_window, re.IGNORECASE)
-
-    cleaned = money_match.group(0).strip()
-    if not cleaned.startswith("$"):
-        cleaned = "$" + cleaned
-    if round_match:
-        cleaned = round_match.group(1) + " - " + cleaned
-
-    reconstructed = re.escape(cleaned).replace(r"\$", r"\$?")
-    if re.fullmatch(reconstructed, value, re.IGNORECASE):
-        return value
-
-    print("[crew] sanitized money field: '" + value + "' -> '" + cleaned + "'")
-    return cleaned
-
-
-def _strip_unsupported_total_raised(research_raw, search_text):
+def _verify_research_funding(research_raw, search_text):
     try:
         data = _extract_json(research_raw)
     except (json.JSONDecodeError, ValueError):
         return research_raw
 
-    funding = data.get("funding", {})
+    funding = data.get("funding")
     if not isinstance(funding, dict):
-        print("[crew] WARNING: 'funding' was not an object (" + type(funding).__name__ + ") in research stage -- coercing")
-        funding = {"total_raised": str(funding) if funding else "", "last_round": "", "investors": []}
-        data["funding"] = funding
-    changed = False
+        funding = {"investors": []}
+    for field in ("total_raised", "last_round"):
+        funding[field] = verify_funding(funding.get(field, ""), search_text)
+    data["funding"] = funding
+    return json.dumps(data)
 
-    total_raised = funding.get("total_raised", "")
-    if total_raised and total_raised != "Not publicly available":
-        sanitized = _sanitize_money_field(total_raised)
-        if sanitized != total_raised:
-            funding["total_raised"] = sanitized
-            total_raised = sanitized
-            changed = True
 
-        if total_raised != "Not publicly available":
-            claimed = _parse_money(total_raised)
-            source_values = _parse_money(search_text)
-            supported = any(
-                c > 0 and any(abs(c - s) / c < 0.02 for s in source_values)
-                for c in claimed
-            )
-            if claimed and not supported:
-                print("[crew] total_raised '" + total_raised + "' has no matching figure in search text -- overwriting to 'Not publicly available'")
-                funding["total_raised"] = "Not publicly available"
-                changed = True
-
-    last_round = funding.get("last_round", "")
-    if last_round and last_round != "Not publicly available":
-        sanitized = _sanitize_money_field(last_round)
-        if sanitized != last_round:
-            funding["last_round"] = sanitized
-            changed = True
-
-    if changed:
-        data["funding"] = funding
-        return json.dumps(data)
-
-    return research_raw
+def _pin_funding(analysis_raw, research_raw):
+    """The analysis model must not change the verified funding figures."""
+    try:
+        data = _extract_json(analysis_raw)
+        data["funding"] = _extract_json(research_raw)["funding"]
+    except (json.JSONDecodeError, ValueError, KeyError, TypeError):
+        return analysis_raw
+    return json.dumps(data)
 
 
 _FUNDING_KEYWORDS = re.compile(r"\b(raised|funding|invested|investment|valuation|valued)\b", re.IGNORECASE)
@@ -302,7 +246,7 @@ def _extract_competitor_funding(result_text, name):
     return max(candidates)
 
 
-def _enrich_competitor_funding(analysis_raw, max_competitors=3):
+def _enrich_competitor_funding(analysis_raw, evidence, max_competitors=3):
     try:
         data = _extract_json(analysis_raw)
     except (json.JSONDecodeError, ValueError):
@@ -330,6 +274,7 @@ def _enrich_competitor_funding(analysis_raw, max_competitors=3):
 
         query = name + " total funding raised"
         result_text = _call_search_tool(query)
+        evidence.append(result_text)
         time.sleep(1)
 
         best = _extract_competitor_funding(result_text, name)
@@ -395,32 +340,6 @@ _BANNED_INFRA_PHRASES = [
     "gcp infrastructure", "cloud infrastructure", "hosted on aws",
     "hosted on azure", "hosted on gcp",
 ]
-
-
-_MONEY_BLEED_PATTERN = re.compile(
-    r"\$?\d+(?:\.\d+)?\s*(?:B|billion|M|million)"
-    r"(?:\s*,)?\s*"
-    r"(?:[a-z]+\s+){0,3}"
-    r"(?:including|and|at|with|raised in|following|via)\s+a\s*"
-    r"(?:recent\s+)?[^.,;()]*",
-    re.IGNORECASE,
-)
-
-
-def _scrub_money_bleed(md_report):
-    def _clean_match(m):
-        money = re.search(r"\$?\d+(?:\.\d+)?\s*(?:B|billion|M|million)", m.group(0), re.IGNORECASE)
-        if not money:
-            return m.group(0)
-        val = money.group(0)
-        if not val.startswith("$"):
-            val = "$" + val
-        print("[crew] scrubbed money-bleed from report: '" + m.group(0) + "' -> '" + val + "'")
-        return val
-
-    cleaned = _MONEY_BLEED_PATTERN.sub(_clean_match, md_report)
-    cleaned = re.sub(r"(\$\d+(?:\.\d+)?[BM])\(", r"\1 (", cleaned)
-    return cleaned
 
 
 def _scrub_unsupported_infra_claims(md_report, search_text):
@@ -577,7 +496,7 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
         research_prompt, system=RESEARCH_SYSTEM, max_retries=max_retries,
         max_tokens=RESEARCH_MAX_TOKENS,
     )
-    research_raw = _strip_unsupported_total_raised(research_raw, search_text)
+    research_raw = _verify_research_funding(research_raw, search_text)
 
     time.sleep(15)
 
@@ -590,7 +509,9 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
     )
 
     print("[crew] Enriching competitor funding (plain Python, targeted searches)...")
-    analysis_raw = _enrich_competitor_funding(analysis_raw)
+    analysis_raw = _pin_funding(analysis_raw, research_raw)
+    competitor_evidence = []
+    analysis_raw = _enrich_competitor_funding(analysis_raw, competitor_evidence)
 
     time.sleep(15)
 
@@ -602,7 +523,7 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
         max_tokens=WRITING_MAX_TOKENS,
     )
     md_report = md_report.replace("`", "")
-    md_report = _scrub_money_bleed(md_report)
+    md_report = scrub_report(md_report, "\n".join([search_text, *competitor_evidence]))
     md_report = _scrub_unsupported_infra_claims(md_report, search_text)
     md_report = _scrub_competitor_model_placeholder(md_report)
     md_report = _fix_squished_headings(md_report)
