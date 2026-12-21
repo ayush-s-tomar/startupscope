@@ -434,12 +434,18 @@ const compareContentB = document.getElementById("compareContentB");
 const compareColATitle = document.getElementById("compareColATitle");
 const compareColBTitle = document.getElementById("compareColBTitle");
 let compareBusy = false;
+let cachedCompareA = null;
 
 function checkCompareReady(){
   compareBtn.disabled = compareBusy || !(companyAInput.value.trim() && companyBInput.value.trim());
 }
-companyAInput.addEventListener("input", checkCompareReady);
-companyBInput.addEventListener("input", checkCompareReady);
+function resetCompareRetry(){
+  cachedCompareA = null;
+  compareBtn.textContent = "Compare Both Companies";
+  checkCompareReady();
+}
+companyAInput.addEventListener("input", resetCompareRetry);
+companyBInput.addEventListener("input", resetCompareRetry);
 
 async function runReportSilent(company, onUpdate){
   try {
@@ -454,19 +460,35 @@ async function runReportSilent(company, onUpdate){
 compareBtn.onclick = async () => {
   const a = companyAInput.value.trim(), b = companyBInput.value.trim();
   if (compareBusy || !a || !b) return;
+  const retryBOnly = cachedCompareA && cachedCompareA.companyA === a && cachedCompareA.companyB === b;
   compareBusy = true;
   checkCompareReady();
-  compareResultBox.style.display = "none";
-  compareContentB.innerHTML = "";
-  compareStatus.textContent = `Starting research for ${a}...`;
+  let resA;
   try {
-    const resA = await runReportSilent(a, data => {
-      compareStatus.textContent = `${a}: ${data.stage_label || "Working..."} (${data.elapsed || 0}s)`;
-    });
+    if (retryBOnly) {
+      resA = cachedCompareA;
+      compareResultBox.style.display = "block";
+      compareColATitle.textContent = a;
+      compareContentA.innerHTML = renderMarkdown(resA.result || "");
+      compareColBTitle.textContent = b;
+      compareContentB.textContent = "Retrying report...";
+      compareStatus.textContent = `Reusing the completed ${a} report. Retrying ${b} only...`;
+    } else {
+      cachedCompareA = null;
+      compareBtn.textContent = "Compare Both Companies";
+      compareResultBox.style.display = "none";
+      compareContentB.innerHTML = "";
+      compareStatus.textContent = `Starting research for ${a}...`;
+      resA = await runReportSilent(a, data => {
+        compareStatus.textContent = `${a}: ${data.stage_label || "Working..."} (${data.elapsed || 0}s)`;
+      });
+    }
     if (resA.error) {
+      cachedCompareA = null;
       compareStatus.textContent = `${a} failed: ${resA.error}`;
       return;
     }
+    cachedCompareA = {companyA: a, companyB: b, result: resA.result};
     compareStatus.textContent = `${a} complete. Starting ${b}...`;
     const resB = await runReportSilent(b, data => {
       compareStatus.textContent = `${b}: ${data.stage_label || "Working..."} (${data.elapsed || 0}s)`;
@@ -474,15 +496,22 @@ compareBtn.onclick = async () => {
     compareColATitle.textContent = a;
     compareContentA.innerHTML = renderMarkdown(resA.result || "");
     if (resB.error) {
-      compareStatus.textContent = `${b} failed: ${resB.error}; showing the completed report for ${a}.`;
+      const rateLimited = /rate.?limit|tokens per minute|per.?minute token limit|\btpm\b|429/i.test(resB.error);
+      compareStatus.textContent = rateLimited
+        ? `${b} hit Groq's shared per-minute token limit. The completed ${a} report is preserved. Wait about 60 seconds, then click “Retry ${b}”; ${a} will not be regenerated.`
+        : `${b} failed: ${resB.error}. The completed ${a} report is preserved; click “Retry ${b}” to retry only the second company.`;
       compareColBTitle.textContent = b;
-      compareContentB.textContent = "This report did not complete. You can retry the comparison.";
+      compareContentB.textContent = "This report did not complete. Retry will only run this company again.";
+      compareBtn.textContent = `Retry ${b}`;
       compareResultBox.style.display = "block";
+      loadHistory();
       return;
     }
     compareColBTitle.textContent = b;
     compareContentB.innerHTML = renderMarkdown(resB.result || "");
     compareStatus.textContent = "Both reports are ready.";
+    cachedCompareA = null;
+    compareBtn.textContent = "Compare Both Companies";
     compareResultBox.style.display = "block";
     loadHistory();
   } finally {

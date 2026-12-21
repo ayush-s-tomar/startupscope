@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 import app as app_module
 import history
 from app import _download_filename
+from crew.agents import call_llm_with_retry
 from crew.crew import (
     _SEARCH_QUERY_SUFFIXES,
     _check_search_health,
@@ -61,6 +62,37 @@ class SearchAndFundingTests(unittest.TestCase):
 
     def test_output_timestamp_has_subsecond_resolution(self):
         self.assertRegex(_timestamp(), r"^\d{8}_\d{6}_\d{6}$")
+
+
+class LLMRetryTests(unittest.TestCase):
+    def test_tpm_error_waits_and_retries(self):
+        rate_limit = RuntimeError(
+            "RateLimitError: Rate limit reached for tokens per minute. "
+            "Please try again in 1.965s."
+        )
+        with (
+            patch("crew.agents.call_llm", side_effect=[rate_limit, "ok"]),
+            patch("crew.agents.time.sleep") as sleep,
+        ):
+            result = call_llm_with_retry("prompt", max_retries=1)
+
+        self.assertEqual(result, "ok")
+        self.assertGreaterEqual(sleep.call_args.args[0], 4)
+
+    def test_exhausted_tpm_error_hides_provider_org_details(self):
+        rate_limit = RuntimeError(
+            "RateLimitError: org_private token rate limit reached; "
+            "tokens per minute limit exceeded"
+        )
+        with (
+            patch("crew.agents.call_llm", side_effect=rate_limit),
+            self.assertRaises(RuntimeError) as caught,
+        ):
+            call_llm_with_retry("prompt", max_retries=0)
+
+        self.assertIn("per-minute token limit", str(caught.exception))
+        self.assertIn("Wait about 60 seconds", str(caught.exception))
+        self.assertNotIn("org_private", str(caught.exception))
 
 
 class HistoryTests(unittest.TestCase):

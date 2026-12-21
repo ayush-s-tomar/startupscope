@@ -35,6 +35,12 @@ _SEARCH_QUERY_SUFFIXES = (
     " official website about company",
 )
 
+# Keep prompt + completion budgets conservative for Groq's shared free-tier
+# 8K tokens-per-minute pool; stage outputs are bounded separately.
+RESEARCH_MAX_TOKENS = 1800
+ANALYSIS_MAX_TOKENS = 1800
+WRITING_MAX_TOKENS = 1400
+
 
 def _call_search_tool(query):
     if search_the_internet is None:
@@ -567,7 +573,10 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
     _tick("researching")
     print("[crew] Stage 1/3: research (1 flat LLM call)...")
     research_prompt = build_research_prompt(company_name, search_text)
-    research_raw = call_llm_with_retry(research_prompt, system=RESEARCH_SYSTEM, max_retries=max_retries, max_tokens=2600)
+    research_raw = call_llm_with_retry(
+        research_prompt, system=RESEARCH_SYSTEM, max_retries=max_retries,
+        max_tokens=RESEARCH_MAX_TOKENS,
+    )
     research_raw = _strip_unsupported_total_raised(research_raw, search_text)
 
     time.sleep(15)
@@ -575,7 +584,10 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
     _tick("analyzing")
     print("[crew] Stage 2/3: analysis (1 flat LLM call)...")
     analysis_prompt = build_analysis_prompt(company_name, research_raw)
-    analysis_raw = call_llm_with_retry(analysis_prompt, system=ANALYSIS_SYSTEM, max_retries=max_retries, max_tokens=2600)
+    analysis_raw = call_llm_with_retry(
+        analysis_prompt, system=ANALYSIS_SYSTEM, max_retries=max_retries,
+        max_tokens=ANALYSIS_MAX_TOKENS,
+    )
 
     print("[crew] Enriching competitor funding (plain Python, targeted searches)...")
     analysis_raw = _enrich_competitor_funding(analysis_raw)
@@ -585,7 +597,10 @@ def run_crew(company_name, max_retries=None, progress_cb=None):
     _tick("writing")
     print("[crew] Stage 3/3: writing (1 flat LLM call)...")
     writing_prompt = build_writing_prompt(company_name, analysis_raw)
-    md_report = call_llm_with_retry(writing_prompt, system=WRITER_SYSTEM, max_retries=max_retries, max_tokens=2000)
+    md_report = call_llm_with_retry(
+        writing_prompt, system=WRITER_SYSTEM, max_retries=max_retries,
+        max_tokens=WRITING_MAX_TOKENS,
+    )
     md_report = md_report.replace("`", "")
     md_report = _scrub_money_bleed(md_report)
     md_report = _scrub_unsupported_infra_claims(md_report, search_text)

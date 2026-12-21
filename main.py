@@ -9,10 +9,10 @@ from crew.crew import run_crew
 # ── Rate-limit config from env (Feature J) ──────────────────────────────────
 # Set these in your .env locally (this file is CLI-only and never runs on
 # Streamlit Cloud, so it keeps using plain env vars / .env — no st.secrets needed).
-# MAX_RETRIES     — how many times to retry a failed company (default 2)
+# MAX_RETRIES     — how many times to retry a failed LLM stage (default 3)
 # BATCH_DELAY     — seconds to wait between companies in batch mode (default 15)
 #                   keeps you safely under Groq's free-tier RPM limit
-MAX_RETRIES  = int(os.getenv("MAX_RETRIES",  "2"))
+MAX_RETRIES  = int(os.getenv("MAX_RETRIES",  "3"))
 BATCH_DELAY  = int(os.getenv("BATCH_DELAY",  "15"))
 
 

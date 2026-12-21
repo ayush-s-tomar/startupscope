@@ -19,7 +19,7 @@ PRIMARY_MODEL = "groq/openai/gpt-oss-120b"
 FALLBACK_MODEL = "groq/openai/gpt-oss-20b"
 
 # Both models share ONE 8000 TPM pool at the org level on Groq's free tier.
-# Capped hard so a single completion can never eat most of that budget.
+# This is the default for calls without an explicit stage-specific budget.
 MAX_OUTPUT_TOKENS = 900
 
 # Default retry count, overridable via the MAX_RETRIES env var (set in the
@@ -32,6 +32,45 @@ DEFAULT_MAX_RETRIES = int(os.getenv("MAX_RETRIES", "4"))
 # indefinitely. Setting a timeout turns a silent infinite hang into a real,
 # retryable TimeoutError.
 REQUEST_TIMEOUT_SECONDS = 45
+
+
+def _is_rate_limit_error(message):
+    return any(
+        marker in message
+        for marker in (
+            "rate_limit_exceeded",
+            "rate limit",
+            "ratelimit",
+            "tokens per minute",
+            "tpm",
+            "429",
+            "too many requests",
+        )
+    )
+
+
+def _retry_after_seconds(error, message):
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", {}) or {}
+    retry_after = headers.get("retry-after") or headers.get("Retry-After")
+    if retry_after:
+        try:
+            return max(0.0, float(retry_after))
+        except (TypeError, ValueError):
+            pass
+
+    milliseconds = re.search(r"try again in\s+([\d.]+)\s*ms\b", message)
+    if milliseconds:
+        return float(milliseconds.group(1)) / 1000.0
+
+    minutes_seconds = re.search(
+        r"try again in\s+([\d.]+)\s*m\s*([\d.]+)\s*s\b", message
+    )
+    if minutes_seconds:
+        return float(minutes_seconds.group(1)) * 60 + float(minutes_seconds.group(2))
+
+    seconds = re.search(r"try again in\s+([\d.]+)\s*s\b", message)
+    return float(seconds.group(1)) if seconds else None
 
 
 def call_llm(prompt, model=None, system=None, max_tokens=None):
@@ -98,7 +137,7 @@ def call_llm_with_retry(prompt, system=None, max_retries=None, max_tokens=None):
             msg = str(e).lower()
 
             is_quota = any(s in msg for s in ("tokens per day", "requests per day", "tpd)", "rpd)"))
-            is_rate_limit = any(s in msg for s in ("rate_limit_exceeded", "429", "too many requests"))
+            is_rate_limit = _is_rate_limit_error(msg)
             is_empty_completion = "empty completion content" in msg
             is_timeout = "timeout" in msg or "timed out" in msg
 
@@ -141,19 +180,23 @@ def call_llm_with_retry(prompt, system=None, max_retries=None, max_tokens=None):
                 current_model = FALLBACK_MODEL
                 wait = 2
             elif is_rate_limit:
-                s_match = re.search(r"try again in\s+([\d.]+)s", msg)
-                ms_match = re.search(r"try again in\s+([\d.]+)ms", msg)
-                if s_match:
-                    wait = float(s_match.group(1)) + 3
-                elif ms_match:
-                    wait = max(float(ms_match.group(1)) / 1000.0 + 5, 8)
+                retry_after = _retry_after_seconds(e, msg)
+                if retry_after is None:
+                    wait = min(15 * attempt, 60)
                 else:
-                    wait = min(20 * attempt, 65)
+                    wait = max(retry_after + 1, min(4 * attempt, 20))
 
             if attempt <= max_retries:
-                print("[llm] attempt " + str(attempt) + " failed (" + str(e)[:120] + ") -- retrying in " + str(round(wait)) + "s")
+                reason = "provider rate limit" if is_rate_limit else str(e)[:120]
+                print("[llm] attempt " + str(attempt) + " failed (" + reason + ") -- retrying in " + str(round(wait)) + "s")
                 time.sleep(wait)
             else:
+                if is_rate_limit:
+                    raise RuntimeError(
+                        "Groq's shared per-minute token limit is temporarily "
+                        "exhausted after automatic retries. Wait about 60 seconds "
+                        "before retrying; another request may be using the same quota."
+                    ) from last_error
                 raise RuntimeError(
                     "LLM call failed after " + str(attempt) + " attempt(s). Last error: " + str(last_error)
                 ) from last_error

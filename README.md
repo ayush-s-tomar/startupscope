@@ -80,11 +80,11 @@ https://github.com/user-attachments/assets/bb52f74e-5154-4d1f-8fa2-8cdf1db6ce4f
 - **Source Credibility Scoring** — Search results are ranked by domain trust (Crunchbase, TechCrunch, Reuters rank above forums/Q&A sites) before agents read them
 - **Live Progress Polling** — The browser polls for stage and elapsed-time updates; the server marks a run timed out after 240 seconds, though an already-running worker thread cannot be forcibly cancelled
 - **Report History** — Up to 50 completed reports are saved to local JSON storage and browsable in the sidebar; this history is shared by visitors of a public deployment and is ephemeral on Render's free tier
-- **Compare Mode** — Research two companies sequentially and display their reports side-by-side; comparison-specific export is not currently provided
+- **Compare Mode** — Research two companies sequentially and display their reports side-by-side; if the second report hits a provider limit, the first is preserved and the UI offers a retry of only the second company. Comparison-specific export is not currently provided
 - **Custom Markdown Renderer** — A small hand-written JS renderer (headings, lists, bold, tables, horizontal rules) turns each report into styled HTML client-side, with a dedicated table renderer for the Quick Facts section
 - **Dual-Format Export** — Download single-company reports as `.md` or a formatted `.pdf` (generated server-side with fpdf2)
 - **CLI Batch Mode** — Research multiple companies in one run via a CSV file, with built-in delay to respect API rate limits
-- **Resilient Retries** — Exponential backoff retries provider errors, with fallback-model switching for quota exhaustion
+- **Resilient Retries** — Conservative per-stage output budgets and provider-aware backoff handle Groq token-per-minute limits; exhausted rate-limit errors are sanitized, and the fallback model is used for daily quota exhaustion
 - **Fact-Guarded Output** — Funding claims receive conservative text checks; this reduces unsupported figures but does not replace source-level verification
 - **Dual-Theme UI** — Toggleable dark ("Brief") and light ("Console") themes, driven by CSS custom properties
 

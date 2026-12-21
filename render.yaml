@@ -24,6 +24,6 @@ services:
       # ── Feature J: rate-limit & retry config ─────────────────────────────
       # Tune these in Render dashboard → Environment without touching code.
       - key: MAX_RETRIES
-        value: "2"          # retries per company before giving up
+        value: "3"          # retries per LLM stage before giving up
       - key: BATCH_DELAY
         value: "15"         # seconds between companies in batch mode
