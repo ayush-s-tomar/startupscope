@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/bb52f74e-5154-4d1f-8fa2-8cdf1db6ce4f
 
 ## What it does
 
-- Researches, analyzes and writes a company report in three sequential AI stages
+- Researches, analyzes and writes a company report in three sequential LLM stages
 - Shows live progress from a background job
 - Compares two companies side by side
 - Exports single-company reports as Markdown or PDF
@@ -68,7 +68,7 @@ https://github.com/user-attachments/assets/bb52f74e-5154-4d1f-8fa2-8cdf1db6ce4f
 
 ## Features
 
-- **Three-stage pipeline:** Researcher → Analyst → Writer, sharing one structured context
+- **Three-stage pipeline:** Research → Analyze → Write, each stage passing its output to the next
 - **Async job API:** FastAPI starts a job, and the browser polls for progress (240-second timeout)
 - **Search with fallback:** Serper first, DuckDuckGo if it fails, with sources ranked by domain trust
 - **Fact guards:** money and percentage figures are checked against retrieved text (still verify sources)
@@ -117,18 +117,15 @@ Promising
 
 ```mermaid
 flowchart TD
-    A[User Input: Company Name] --> B[Stage 1: Research]
-    B -->|Serper API| C{Search succeeds?}
-    C -->|No| D[DuckDuckGo Fallback]
-    C -->|Yes| E[Rank sources by credibility]
-    D --> E
-    E --> F[Write findings to shared agent_context]
-    F --> G[Stage 2: Analyze]
-    G --> H[Extract strengths, risks,<br/>market opportunity, verdict]
-    H --> I[Stage 3: Write]
-    I --> J[Format agent_context into report]
-    J --> K[Markdown Report .md]
-    J --> L[PDF Export]
+    A[User input: company name] --> B[Web searches in plain Python<br/>Serper, DuckDuckGo fallback]
+    B --> C{All searches failed?}
+    C -->|Yes| D[Return a search failure report<br/>no LLM calls]
+    C -->|No| E[Stage 1: Research<br/>structured facts, funding check]
+    E --> F[Stage 2: Analyze<br/>strengths, risks, verdict]
+    F --> G[Competitor funding lookups]
+    G --> H[Stage 3: Write<br/>report text]
+    H --> I[Fact guards and cleanup]
+    I --> J[Saved as .md and .json]
 ```
 
 Each stage runs as a single flat LLM call rather than an agent loop, keeping token cost predictable. If a step fails on a transient error, the pipeline retries with exponential backoff — switching from the primary to a fallback Groq model if quota is exhausted — before giving up.
