@@ -10,10 +10,9 @@ Enter a company name and get a structured report on funding, business model, com
 [![CI](https://img.shields.io/github/actions/workflow/status/ayush-s-tomar/startupscope/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/ayush-s-tomar/startupscope/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![CrewAI](https://img.shields.io/badge/Agents-CrewAI-6E56CF?style=for-the-badge)](https://www.crewai.com/)
 [![Groq](https://img.shields.io/badge/LLM-Groq%20gpt--oss-F55036?style=for-the-badge)](https://groq.com/)
 
-![StartupScope generating a live intelligence report with real-time agent progress](./assets/demo.gif)
+![StartupScope generating a live intelligence report with real-time stage progress](./assets/demo.gif)
 
 **👉 [Try it live](https://startupscope-q76d.onrender.com/)**
 
@@ -28,7 +27,7 @@ Enter a company name and get a structured report on funding, business model, com
 - [What it does](#what-it-does)
 - [Features](#features)
 - [Sample Output](#-sample-output)
-- [How the Agents Work](#how-the-agents-work)
+- [How the Pipeline Works](#how-the-pipeline-works)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Setup & Installation](#setup--installation)
@@ -114,19 +113,19 @@ Promising
 
 ---
 
-## How the Agents Work
+## How the Pipeline Works
 
 ```mermaid
 flowchart TD
-    A[User Input: Company Name] --> B[Agent 1: Researcher]
+    A[User Input: Company Name] --> B[Stage 1: Research]
     B -->|Serper API| C{Search succeeds?}
     C -->|No| D[DuckDuckGo Fallback]
     C -->|Yes| E[Rank sources by credibility]
     D --> E
     E --> F[Write findings to shared agent_context]
-    F --> G[Agent 2: Analyst]
+    F --> G[Stage 2: Analyze]
     G --> H[Extract strengths, risks,<br/>market opportunity, verdict]
-    H --> I[Agent 3: Writer]
+    H --> I[Stage 3: Write]
     I --> J[Format agent_context into report]
     J --> K[Markdown Report .md]
     J --> L[PDF Export]
@@ -140,7 +139,7 @@ Each stage runs as a single flat LLM call rather than an agent loop, keeping tok
 
 | Layer | Tech |
 |-------|------|
-| Agent Framework | CrewAI |
+| Pipeline | Three sequential LLM calls in Python (CrewAI only wraps the search tool) |
 | LLM | Groq API (`openai/gpt-oss-120b` primary, `openai/gpt-oss-20b` fallback) |
 | Web Search | Serper Dev API + DuckDuckGo (fallback) |
 | Backend | FastAPI (async job API — start/poll/download endpoints) |
@@ -287,7 +286,7 @@ See the live status badge at the top of this README, or check the [Actions tab](
 - **Free-tier cold starts** — the service spins down on inactivity, so the first request after idle can take 30–60s.
 
 **Data quality:**
-- Some fields (founding year, HQ, exact funding totals) come back as "Not specified" for companies that don't publicly disclose this data or where search results are sparse — the agents are instructed to never invent figures, so an honest gap is shown instead of a guess
+- Some fields (founding year, HQ, exact funding totals) come back as "Not specified" for companies that don't publicly disclose this data or where search results are sparse — the model is instructed to never invent figures, so an honest gap is shown instead of a guess
 - Report quality depends on Serper/DuckDuckGo result freshness; very recent funding rounds or news may not surface immediately
 - Free-tier Groq and Serper rate limits mean heavy back-to-back usage can trigger the retry/backoff logic, slightly increasing response time
 
@@ -304,7 +303,7 @@ See the live status badge at the top of this README, or check the [Actions tab](
 
 ## What I Learned
 
-- Building multi-agent AI systems with CrewAI, including shared context passing between agents
+- Building a staged LLM pipeline that passes context from one stage to the next
 - Designing an async job API in FastAPI (start → poll → result) instead of holding one long-running HTTP request open for the full research pipeline
 - Migrating a UI from a Python framework (Streamlit) to a plain HTML/CSS/JS frontend served statically — including hand-writing a small markdown-to-HTML renderer with table support
 - Integrating LLM APIs (Groq) with retry, backoff, and primary/fallback model switching for production reliability
